@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { detectComfyUi, isCompatibleImageProvider, PROVIDER_META, PROVIDER_ORDER } from '@/services/aiGenerator'
+import { DEFAULT_COMPATIBLE_IMAGE_MODEL, detectComfyUi, isCompatibleImageProvider, PROVIDER_META, PROVIDER_ORDER } from '@/services/aiGenerator'
 import { useStudio } from '@/store/studioStore'
 import type { ImagePassMode } from '@/types/gallery'
 import { ComfyConnectionStatus } from '@/components/studio/ComfyConnectionStatus'
@@ -132,7 +132,7 @@ function SettingsPage() {
               onClick={() => {
                 updateProviderConfig(pid, {
                   baseUrl: meta.defaultBaseUrl,
-                  model: meta.models[0].value,
+                  model: fixedEndpoint ? DEFAULT_COMPATIBLE_IMAGE_MODEL : meta.models[0].value,
                 })
                 toast.success(t('已恢复默认'))
               }}
@@ -183,8 +183,7 @@ function SettingsPage() {
           </div>
         </Field>
 
-        {fixedEndpoint && <Field label={t('默认模型 ID')}><p className="font-mono text-xs">{pCfg.model}</p></Field>}
-        {pid !== 'comfyui' && !fixedEndpoint && (
+        {pid !== 'comfyui' && (
           <Field label={t('默认模型 ID')}>
             <Select
               value={pCfg.model}

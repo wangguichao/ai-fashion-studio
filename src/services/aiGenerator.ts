@@ -20,6 +20,20 @@ export function isCompatibleImageProvider(provider: ImageProviderId): provider i
   return provider === 'hkImage' || provider === 'cheapImage'
 }
 
+const GPT_IMAGE_MODELS: ProviderModelOption[] = [
+  { value: 'gpt-image-2.6-sunburst', label: 'gpt-image-2.6-sunburst' },
+  { value: 'gpt-image-2.6-flare', label: 'gpt-image-2.6-flare' },
+  { value: 'gpt-image-2.5', label: 'gpt-image-2.5' },
+  { value: 'gpt-image-2.5-sunburst', label: 'gpt-image-2.5-sunburst' },
+  { value: 'gpt-image-2.5-flare', label: 'gpt-image-2.5-flare' },
+  { value: 'gpt-image-2', label: 'gpt-image-2' },
+  { value: 'gpt-image-1.5', label: 'gpt-image-1.5' },
+  { value: 'gpt-image-1', label: 'gpt-image-1' },
+  { value: 'custom', label: '自定义模型 ID' },
+]
+
+export const DEFAULT_COMPATIBLE_IMAGE_MODEL = 'gpt-image-2'
+
 export const PROVIDER_META: Record<
   ImageProviderId,
   {
@@ -51,31 +65,21 @@ export const PROVIDER_META: Record<
     shortName: 'GPT',
     defaultBaseUrl: 'https://api.openai.com/v1',
     docUrl: 'https://platform.openai.com/docs/guides/image-generation',
-    models: [
-      { value: 'gpt-image-2.6-sunburst', label: 'gpt-image-2.6-sunburst' },
-      { value: 'gpt-image-2.6-flare', label: 'gpt-image-2.6-flare' },
-      { value: 'gpt-image-2.5', label: 'gpt-image-2.5' },
-      { value: 'gpt-image-2.5-sunburst', label: 'gpt-image-2.5-sunburst' },
-      { value: 'gpt-image-2.5-flare', label: 'gpt-image-2.5-flare' },
-      { value: 'gpt-image-2', label: 'gpt-image-2' },
-      { value: 'gpt-image-1.5', label: 'gpt-image-1.5' },
-      { value: 'gpt-image-1', label: 'gpt-image-1' },
-      { value: 'custom', label: '自定义模型 ID' },
-    ],
+    models: GPT_IMAGE_MODELS,
   },
   hkImage: {
     id: 'hkImage',
     name: 'HK image',
     shortName: 'HK image',
     defaultBaseUrl: 'https://api.openai-hk.com/v1',
-    models: [{ value: 'gpt-image-2', label: 'gpt-image-2' }],
+    models: GPT_IMAGE_MODELS,
   },
   cheapImage: {
     id: 'cheapImage',
     name: 'Cheap image',
     shortName: 'Cheap image',
     defaultBaseUrl: 'https://router.yy2img.ai/v1',
-    models: [{ value: 'gpt-image-2', label: 'gpt-image-2' }],
+    models: GPT_IMAGE_MODELS,
   },
   qwen: {
     id: 'qwen',
@@ -1575,6 +1579,7 @@ async function generateCompatibleImage(
   provider: CompatibleImageProvider,
   config: ApiConfig,
   apiKey: string,
+  model: string,
   prompt: string,
   sources: string[],
   signal?: AbortSignal,
@@ -1582,7 +1587,6 @@ async function generateCompatibleImage(
   const text = prompt.trim()
   if (!text) throw new Error('请输入生图提示词')
   const meta = PROVIDER_META[provider]
-  const model = meta.models[0].value
   const size = config.compatibleImageParams[provider].size
   const headers = new Headers({ Authorization: `Bearer ${apiKey}` })
   const edit = provider === 'hkImage' && sources.length > 0
@@ -1655,15 +1659,17 @@ export async function generateCharacterImage(params: {
       ? Object.values(recipe.workflowImages || {}).map((image) => image.url) : []),
   ].filter(Boolean) as string[]
 
-  if (isCompatibleImageProvider(provider)) return generateCompatibleImage(provider, config, apiKey, prompt, rawSources, params.signal)
-
-  if (!rawSources.length) {
+  if (!rawSources.length && !isCompatibleImageProvider(provider)) {
     throw new Error('请先选择或上传至少 1 张参考图')
   }
 
   const model = pCfg.model === 'custom' ? pCfg.customModel.trim() : pCfg.model
   if (provider !== 'comfyui' && !model) {
     throw new Error('请选择或填写有效的模型名称')
+  }
+
+  if (isCompatibleImageProvider(provider)) {
+    return generateCompatibleImage(provider, config, apiKey, model, prompt, rawSources, params.signal)
   }
 
   const baseUrl = (pCfg.baseUrl.trim() || PROVIDER_META[provider].defaultBaseUrl).replace(/\/+$/, '')

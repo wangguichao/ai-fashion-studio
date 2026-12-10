@@ -14,7 +14,7 @@ const HTML_LANG: Record<Lang, string> = { zh: 'zh-CN', en: 'en', th: 'th' }
 
 type Dict = Record<string, string>
 export interface DataLabels {
-  /** 姿势名称，key 为去掉角度后缀的姿势 id（如 fashion_P01） */
+  /** 姿势名称，key 为去掉角度后缀的姿势 id（如 full_single_P015） */
   poses: Dict
   /** 服装名称，key 为服装 id */
   costumes: Dict

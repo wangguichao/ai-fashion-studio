@@ -126,7 +126,7 @@ class FashionPoseGalleryNode:
             "required": {
                 "image_id": (
                     "STRING",
-                    {"default": "fashion_P01_front", "multiline": False},
+                    {"default": "full_single_P015_front", "multiline": False},
                 ),
                 "resize_mode": (RESIZE_MODES, {"default": "原图尺寸"}),
                 "width": ("INT", {"default": 1024, "min": 64, "max": 4096, "step": 8}),
@@ -145,7 +145,7 @@ class FashionPoseGalleryNode:
 
     def load_pose(
         self,
-        image_id: str = "fashion_P01_front",
+        image_id: str = "full_single_P015_front",
         resize_mode: str = "原图尺寸",
         width: int = 1024,
         height: int = 1280,
@@ -260,7 +260,7 @@ class FashionCharacterRecipeNode:
                 "costume_id": ("STRING", {"default": "shisei-C001", "multiline": False}),
                 "pose_id": (
                     "STRING",
-                    {"default": "fashion_P01_front", "multiline": False},
+                    {"default": "full_single_P015_front", "multiline": False},
                 ),
                 "style_preset": (
                     list(STYLE_PRESETS.keys()),
@@ -301,7 +301,7 @@ class FashionCharacterRecipeNode:
         self,
         portrait_id: str = "f71f980dde3",
         costume_id: str = "shisei-C001",
-        pose_id: str = "fashion_P01_front",
+        pose_id: str = "full_single_P015_front",
         style_preset: str = "电商商品展示",
         extra_prompt: str = "",
         resize_mode: str = "指定尺寸（居中裁剪）",

@@ -1,5 +1,5 @@
-import type { ApiConfig, ImageProviderId } from '@/types/gallery'
-import { PROVIDER_META, isCompatibleImageProvider, DEFAULT_COMFY_PRESET, COMFYUI_WORKFLOW_TEMPLATES } from '@/services/aiGenerator'
+import type { ApiConfig, CompatibleImageProvider, ImageProviderId, ProviderEndpointConfig } from '@/types/gallery'
+import { PROVIDER_META, isCompatibleImageProvider, DEFAULT_COMPATIBLE_IMAGE_MODEL, DEFAULT_COMFY_PRESET, COMFYUI_WORKFLOW_TEMPLATES } from '@/services/aiGenerator'
 import { DEFAULT_PIXAI_PARAMS, PIXAI_MODEL, PIXAI_MODELS } from '@/services/pixai'
 
 const COMFY_CONFIG_VERSION = 3
@@ -27,8 +27,8 @@ export const DEFAULT_API_CONFIG: ApiConfig = {
       model: PROVIDER_META.gpt.models[0].value,
       customModel: '',
     },
-    hkImage: { baseUrl: PROVIDER_META.hkImage.defaultBaseUrl, apiKey: '', model: 'gpt-image-2', customModel: '' },
-    cheapImage: { baseUrl: PROVIDER_META.cheapImage.defaultBaseUrl, apiKey: '', model: 'gpt-image-2', customModel: '' },
+    hkImage: { baseUrl: PROVIDER_META.hkImage.defaultBaseUrl, apiKey: '', model: DEFAULT_COMPATIBLE_IMAGE_MODEL, customModel: '' },
+    cheapImage: { baseUrl: PROVIDER_META.cheapImage.defaultBaseUrl, apiKey: '', model: DEFAULT_COMPATIBLE_IMAGE_MODEL, customModel: '' },
     qwen: {
       baseUrl: PROVIDER_META.qwen.defaultBaseUrl,
       apiKey: '',
@@ -116,6 +116,17 @@ function migrateComfy(
   return { provider: nextProvider, params: nextParams }
 }
 
+function mergeCompatibleProvider(provider: CompatibleImageProvider, saved?: Partial<ProviderEndpointConfig>): ProviderEndpointConfig {
+  const defaults = DEFAULT_API_CONFIG.providers[provider]
+  const model = PROVIDER_META[provider].models.find((entry) => entry.value === saved?.model)?.value ?? defaults.model
+  return {
+    ...defaults,
+    model,
+    apiKey: saved?.apiKey ?? '',
+    customModel: saved?.customModel ?? '',
+  }
+}
+
 export function mergeStoredConfig(raw: unknown): ApiConfig {
   if (!raw || typeof raw !== 'object') return DEFAULT_API_CONFIG
   const obj = raw as Partial<ApiConfig>
@@ -141,8 +152,8 @@ export function mergeStoredConfig(raw: unknown): ApiConfig {
       qwen: { ...DEFAULT_API_CONFIG.providers.qwen, ...obj.providers?.qwen },
       doubao: { ...DEFAULT_API_CONFIG.providers.doubao, ...obj.providers?.doubao },
       pixai: { ...DEFAULT_API_CONFIG.providers.pixai, ...obj.providers?.pixai, model: PIXAI_MODELS.some((entry) => entry.value === obj.providers?.pixai?.model) ? obj.providers!.pixai.model : PIXAI_MODEL, customModel: '' },
-      hkImage: { ...DEFAULT_API_CONFIG.providers.hkImage, apiKey: obj.providers?.hkImage?.apiKey ?? '' },
-      cheapImage: { ...DEFAULT_API_CONFIG.providers.cheapImage, apiKey: obj.providers?.cheapImage?.apiKey ?? '' },
+      hkImage: mergeCompatibleProvider('hkImage', obj.providers?.hkImage),
+      cheapImage: mergeCompatibleProvider('cheapImage', obj.providers?.cheapImage),
       comfyui: comfy.provider,
     },
     compatibleImageParams: {

@@ -99,6 +99,10 @@ interface StudioContextValue {
 
 const StudioContext = createContext<StudioContextValue | null>(null)
 
+function restorePose(pose?: PoseItem | null): PoseItem | null {
+  return pose && !/^fashion_P0[1-5]_(front|side|diag)$/.test(pose.id) ? pose : null
+}
+
 export function StudioProvider({ children }: { children: ReactNode }) {
   const [recipe, setRecipe] = useState<RecipeState>(() => {
     try {
@@ -108,7 +112,7 @@ export function StudioProvider({ children }: { children: ReactNode }) {
       return {
         portrait: parsed.portrait ?? null,
         costume: parsed.costume ?? null,
-        pose: parsed.pose ?? null,
+        pose: restorePose(parsed.pose),
         extraImages: Array.isArray(parsed.extraImages) ? parsed.extraImages : [],
       }
     } catch {
@@ -174,13 +178,12 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     ]).then(([savedRecipe, savedHistory, savedTask]) => {
       if (!active) return
       if (savedRecipe) {
-        if (savedRecipe.pose?.useDepth !== undefined) {
-          setPoseDepthModeState(Boolean(savedRecipe.pose.useDepth))
-        }
+        const pose = restorePose(savedRecipe.pose)
+        setPoseDepthModeState(Boolean(pose?.useDepth))
         setRecipe({
           portrait: savedRecipe.portrait ?? null,
           costume: savedRecipe.costume ?? null,
-          pose: savedRecipe.pose ?? null,
+          pose,
           workflowImages: savedRecipe.workflowImages ?? {},
           workflowImagesIdentity: savedRecipe.workflowImagesIdentity,
           extraImages: Array.isArray(savedRecipe.extraImages) ? savedRecipe.extraImages : [],

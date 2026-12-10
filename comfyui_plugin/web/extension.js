@@ -6,7 +6,7 @@ const LIBRARIES = {
     key: "pose",
     label: "姿势库",
     shortLabel: "姿势",
-    defaultId: "fashion_P01_front",
+    defaultId: "full_single_P015_front",
     titleField: "姿势名称",
     primaryField: "分类",
     secondaryField: "角度",
