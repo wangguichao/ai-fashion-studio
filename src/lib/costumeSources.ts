@@ -1,0 +1,22 @@
+import type { CostumeItem } from '@/types/gallery'
+
+const SHISEI_REPOSITORY = 'https://github.com/wquguru/shisei'
+const SHISEI_REVISION = '8f61ceab10e45f8d3afd254900903733a0ba76ee'
+export const SHISEI_SOURCE_URLS = {
+  repository: SHISEI_REPOSITORY,
+  catalog: `${SHISEI_REPOSITORY}/blob/${SHISEI_REVISION}/data/costumes.json`,
+  license: `${SHISEI_REPOSITORY}/blob/${SHISEI_REVISION}/LICENSE-images`,
+}
+
+export const COSTUME_SOURCES = [
+  { id: 'shisei', label: 'Shisei · 中国历代', url: 'https://github.com/wquguru/shisei', notice: 'wquguru 的 AI 生成服装参考，CC0；标注来源。并非专业历史服饰复原。' },
+] as const
+
+export function costumeSourceId(item: CostumeItem): string {
+  return item.source || 'studio'
+}
+
+export function selectCostumeView(item: CostumeItem, id = item.selectedView || 'front'): CostumeItem {
+  const view = item.views?.find((view) => view.id === id) || item.views?.find((view) => view.id === 'front') || item.views?.[0]
+  return view ? { ...item, selectedView: view.id, 缩略图: view.缩略图, 预览图: view.预览图, 原图: view.原图 } : item
+}
