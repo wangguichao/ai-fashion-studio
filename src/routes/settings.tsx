@@ -16,9 +16,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { detectComfyUi, PROVIDER_META } from '@/services/aiGenerator'
+import { detectComfyUi, isCompatibleImageProvider, PROVIDER_META, PROVIDER_ORDER } from '@/services/aiGenerator'
 import { useStudio } from '@/store/studioStore'
-import type { ImagePassMode, ImageProviderId } from '@/types/gallery'
+import type { ImagePassMode } from '@/types/gallery'
 import { ComfyConnectionStatus } from '@/components/studio/ComfyConnectionStatus'
 import { COMFY_CONNECTION_LABELS } from '@/store/useComfyConnection'
 import { t } from '@/i18n'
@@ -28,14 +28,13 @@ export const Route = createFileRoute('/settings')({
   component: SettingsPage,
 })
 
-const PROVIDER_ORDER: ImageProviderId[] = ['gemini', 'gpt', 'qwen', 'doubao', 'pixai', 'comfyui']
-
 function SettingsPage() {
   const { apiConfig, updateApiConfig, updateProviderConfig, comfyConnection } = useStudio()
   const [showKey, setShowKey] = useState(false)
   const [testingComfy, setTestingComfy] = useState(false)
 
   const pid = apiConfig.activeProvider
+  const fixedEndpoint = isCompatibleImageProvider(pid)
   const meta = PROVIDER_META[pid]
   const pCfg = apiConfig.providers[pid]
 
@@ -70,8 +69,7 @@ function SettingsPage() {
         }
       />
 
-      {/* 五大协议切换标签 */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {PROVIDER_ORDER.map((id) => {
           const itemMeta = PROVIDER_META[id]
           const isActive = pid === id
@@ -83,7 +81,11 @@ function SettingsPage() {
             <button
               key={id}
               type="button"
-              onClick={() => updateApiConfig({ activeProvider: id })}
+              aria-pressed={isActive}
+              onClick={() => {
+                setShowKey(false)
+                updateApiConfig({ activeProvider: id })
+              }}
               className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition-all ${
                 isActive
                   ? 'border-primary bg-primary/6 font-semibold shadow-xs'
@@ -118,12 +120,12 @@ function SettingsPage() {
                 </Button>
               </>
             )}
-            <Button variant="ghost" size="sm" asChild>
+            {meta.docUrl && <Button variant="ghost" size="sm" asChild>
               <a href={meta.docUrl} target="_blank" rel="noreferrer">
                 <ExternalLinkIcon className="size-3.5" />
                 {t('文档')}
               </a>
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               size="sm"
@@ -150,7 +152,7 @@ function SettingsPage() {
           }
         >
           <Input
-            disabled={pid === 'pixai'}
+            disabled={pid === 'pixai' || fixedEndpoint}
             type={pid === 'comfyui' ? 'text' : 'url'}
             value={pCfg.baseUrl}
             onChange={(e) => updateProviderConfig(pid, { baseUrl: e.target.value })}
@@ -181,7 +183,8 @@ function SettingsPage() {
           </div>
         </Field>
 
-        {pid !== 'comfyui' && (
+        {fixedEndpoint && <Field label={t('默认模型 ID')}><p className="font-mono text-xs">{pCfg.model}</p></Field>}
+        {pid !== 'comfyui' && !fixedEndpoint && (
           <Field label={t('默认模型 ID')}>
             <Select
               value={pCfg.model}
@@ -217,11 +220,14 @@ function SettingsPage() {
         <p className="text-sm text-muted-foreground">{t('模型由工作流决定。请返回合成台导入工作流，并设置人像、服装和姿势节点。')}</p>
       )}
 
+      {pid === 'hkImage' && <p className="text-sm text-muted-foreground">{t('HK image 支持文生图。添加参考图后会自动切换到图像编辑。')}</p>}
+      {pid === 'cheapImage' && <p className="text-sm text-muted-foreground">{t('Cheap image 仅使用提示词文生图。已选参考图会保留在配方中。')}</p>}
+
       {/* 全局传输设置 */}
       {pid === 'pixai' && <p className="text-sm text-muted-foreground">{t('支持 Tsubaki.3 和 Tsubaki.3 Flash，每次输出一张。人像、服装、姿势各一图，按原始图片上传；默认启用本站代理。Key 随请求发送到本站代理与 PixAI，请仅在可信部署上使用。')}</p>}
       {pid !== 'comfyui' && (
         <Section title={t('全局请求选项')}>
-          {pid !== 'pixai' && <Field label={t('参考图传参方式')}>
+          {pid !== 'pixai' && !fixedEndpoint && <Field label={t('参考图传参方式')}>
             <Select
               value={apiConfig.imagePassMode}
               onValueChange={(v) => updateApiConfig({ imagePassMode: v as ImagePassMode })}
@@ -238,7 +244,7 @@ function SettingsPage() {
 
           <Field
             label={t('服务端 CORS 代理 (/api/proxy)')}
-            hint={t('默认关闭（浏览器直连）；切换到阿里云百炼 (Qwen)、火山方舟 (Doubao) 或 PixAI 时会自动开启。仅支持白名单域名（可通过服务端环境变量 PROXY_ALLOWED_ORIGINS 扩展）')}
+            hint={t('选择 HK image、Cheap image、Qwen、Doubao 或 PixAI 时默认开启同源代理。代理只转发白名单接口。')}
           >
             <div className="flex h-9 items-center justify-between rounded-xl border bg-background px-3">
               <span className="text-xs text-muted-foreground">

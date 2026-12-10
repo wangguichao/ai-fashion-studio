@@ -11,11 +11,22 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-1. 打开命令输出中的本地地址，在「API 接口配置」设置你有权使用的生图服务。支持 Gemini、OpenAI 图像、通义千问、豆包、PixAI 和本地 ComfyUI。
+1. 打开命令输出中的本地地址，在「API 接口配置」设置你有权使用的生图服务。支持 Gemini、OpenAI 图像、HK image、Cheap image、通义千问、豆包、PixAI 和本地 ComfyUI。
 2. 在「AI 合成台」的服装槽上传你自己的商品照片。可增加人像、动作、面料细节，也可在内置图库选择素材。
 3. 编辑画面要求，生成后在结果面板查看和下载。
 
 `pnpm build` 输出 `dist/`。部署静态站时，将应用路由回退至 `index.html`，保留图片和数据的文件路径。需要同源代理的供应商可使用仓库已有的 Cloudflare Worker 或 Pages Functions 配置。
+
+## HK image 和 Cheap image
+
+在「API 接口配置」选对应平台，再填该平台的 API Key。两项密钥独立保存在当前浏览器。回到合成台，选择尺寸并输入提示词。
+
+| 平台 | 默认参数 | 使用方式 |
+| --- | --- | --- |
+| HK image | gpt-image-2 · 1024×1024 · low | 输入提示词走文生图。选入参考图后自动改用图像编辑。 |
+| Cheap image | gpt-image-2 · 1024×1024 · URL 返回 | 输入提示词即可生成。选过的参考图留在配方里，供其他支持图像编辑的接口使用。 |
+
+两项默认使用本站同源代理，只转发到配置的第三方生图端点。API Key 随请求传给所选服务。
 
 ## 内置参考
 

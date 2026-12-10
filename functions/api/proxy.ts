@@ -16,7 +16,13 @@ export interface ProxyEnv {
 /**
  * 默认允许转发的上游 origin 规则。
  */
+const IMAGE_ENDPOINTS = new Map([
+  ['https://api.openai-hk.com', ['/v1/images/generations', '/v1/images/edits']],
+  ['https://router.yy2img.ai', ['/v1/images/generations']],
+])
+
 const DEFAULT_ALLOWED_ORIGINS = [
+  ...IMAGE_ENDPOINTS.keys(),
   'https://dashscope.aliyuncs.com', // 阿里云百炼 / Qwen
   'https://ark.cn-beijing.volces.com', // 火山方舟 / Doubao
   'https://generativelanguage.googleapis.com', // Google Gemini
@@ -110,6 +116,11 @@ export const handleProxy = async (context: { request: Request; env?: ProxyEnv })
   // 只允许白名单（含环境变量 PROXY_ALLOWED_ORIGINS）内的 https 上游，其余一律拒绝
   if (target.username || target.password || target.protocol !== 'https:' || !isOriginAllowed(target, env?.PROXY_ALLOWED_ORIGINS)) {
     return jsonResponse(403, 'Target origin not allowed')
+  }
+
+  const imagePaths = IMAGE_ENDPOINTS.get(target.origin)
+  if (imagePaths && (request.method !== 'POST' || !imagePaths.includes(target.pathname))) {
+    return jsonResponse(403, 'Target image endpoint not allowed')
   }
 
   const declaredLength = Number(request.headers.get('content-length') ?? '0')

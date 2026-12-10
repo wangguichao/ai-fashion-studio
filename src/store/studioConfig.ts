@@ -1,11 +1,11 @@
 import type { ApiConfig, ImageProviderId } from '@/types/gallery'
-import { PROVIDER_META, DEFAULT_COMFY_PRESET, COMFYUI_WORKFLOW_TEMPLATES } from '@/services/aiGenerator'
+import { PROVIDER_META, isCompatibleImageProvider, DEFAULT_COMFY_PRESET, COMFYUI_WORKFLOW_TEMPLATES } from '@/services/aiGenerator'
 import { DEFAULT_PIXAI_PARAMS, PIXAI_MODEL, PIXAI_MODELS } from '@/services/pixai'
 
 const COMFY_CONFIG_VERSION = 3
 
 export const shouldEnableProxyByDefault = (provider?: ImageProviderId) =>
-  provider === 'qwen' || provider === 'doubao' || provider === 'pixai'
+  provider !== undefined && (isCompatibleImageProvider(provider) || provider === 'qwen' || provider === 'doubao' || provider === 'pixai')
 
 export const DEFAULT_API_CONFIG: ApiConfig = {
   activeProvider: 'gemini',
@@ -27,6 +27,8 @@ export const DEFAULT_API_CONFIG: ApiConfig = {
       model: PROVIDER_META.gpt.models[0].value,
       customModel: '',
     },
+    hkImage: { baseUrl: PROVIDER_META.hkImage.defaultBaseUrl, apiKey: '', model: 'gpt-image-2', customModel: '' },
+    cheapImage: { baseUrl: PROVIDER_META.cheapImage.defaultBaseUrl, apiKey: '', model: 'gpt-image-2', customModel: '' },
     qwen: {
       baseUrl: PROVIDER_META.qwen.defaultBaseUrl,
       apiKey: '',
@@ -47,6 +49,10 @@ export const DEFAULT_API_CONFIG: ApiConfig = {
     },
   },
   pixaiParams: { ...DEFAULT_PIXAI_PARAMS },
+  compatibleImageParams: {
+    hkImage: { size: '1024x1024', quality: 'low' },
+    cheapImage: { size: '1024x1024' },
+  },
   gptParams: {
     endpointMode: 'images_edits_json',
     size: '1024x1536',
@@ -135,7 +141,13 @@ export function mergeStoredConfig(raw: unknown): ApiConfig {
       qwen: { ...DEFAULT_API_CONFIG.providers.qwen, ...obj.providers?.qwen },
       doubao: { ...DEFAULT_API_CONFIG.providers.doubao, ...obj.providers?.doubao },
       pixai: { ...DEFAULT_API_CONFIG.providers.pixai, ...obj.providers?.pixai, model: PIXAI_MODELS.some((entry) => entry.value === obj.providers?.pixai?.model) ? obj.providers!.pixai.model : PIXAI_MODEL, customModel: '' },
+      hkImage: { ...DEFAULT_API_CONFIG.providers.hkImage, apiKey: obj.providers?.hkImage?.apiKey ?? '' },
+      cheapImage: { ...DEFAULT_API_CONFIG.providers.cheapImage, apiKey: obj.providers?.cheapImage?.apiKey ?? '' },
       comfyui: comfy.provider,
+    },
+    compatibleImageParams: {
+      hkImage: { ...DEFAULT_API_CONFIG.compatibleImageParams.hkImage, ...obj.compatibleImageParams?.hkImage },
+      cheapImage: { ...DEFAULT_API_CONFIG.compatibleImageParams.cheapImage, ...obj.compatibleImageParams?.cheapImage },
     },
     gptParams: { ...DEFAULT_API_CONFIG.gptParams, ...obj.gptParams },
     geminiParams: { ...DEFAULT_API_CONFIG.geminiParams, ...obj.geminiParams },

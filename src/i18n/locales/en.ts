@@ -1,5 +1,10 @@
 // 英文界面文案：key 为源码中 t() 的中文原文，缺失时自动回退为中文。
 const dict: Record<string, string> = {
+  "选择 HK image、Cheap image、Qwen、Doubao 或 PixAI 时默认开启同源代理。代理只转发白名单接口。": "The same-origin proxy is enabled by default for HK image, Cheap image, Qwen, Doubao and PixAI. The proxy only forwards allowlisted endpoints.",
+  "Cheap image 仅使用提示词文生图。已选参考图会保留在配方中。": "Cheap image generates from the text prompt. Selected reference images stay in the recipe.",
+  "HK image 支持文生图。添加参考图后会自动切换到图像编辑。": "HK image supports text-to-image. Adding a reference image automatically switches to image editing.",
+  "请输入生图提示词": "Enter an image prompt",
+  "图片已生成，历史记录保存为原始链接": "Image generated. History stores the original link.",
   "电商服装生图工作台": "Fashion Image Studio",
   "开始服装生图": "Create fashion images",
   "上传自有服装商品图，搭配人像和姿势参考，生成商品上身图。": "Upload your own garment photo and combine it with portrait and pose references to create an on-model image.",

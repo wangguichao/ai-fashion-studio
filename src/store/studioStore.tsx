@@ -12,6 +12,7 @@ import { randomSlot, type RandomScope, type ReferencePools, type ReferenceSlot }
 import {
   buildRecipePrompt,
   generateCharacterImage,
+  isCompatibleImageProvider,
   resumeComfyTask,
   ComfyTaskError,
   ComfySubmissionRejectedError,
@@ -433,7 +434,13 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }
   const completeGeneration = async (result: {imageUrl: string; modelUsed: string; providerUsed: ImageProviderId}, record: ActiveTask, signal: AbortSignal) => {
     signal.throwIfAborted()
-    const imageUrl = await durableImage(result.imageUrl)
+    let imageUrl: string
+    try {
+      imageUrl = await durableImage(result.imageUrl)
+    } catch (error) {
+      if (!isCompatibleImageProvider(result.providerUsed) || !result.imageUrl.startsWith('https://')) throw error
+      imageUrl = result.imageUrl
+    }
     signal.throwIfAborted()
     setPreviewUrl(imageUrl)
     const id = taskHistoryId(record.task)
@@ -443,7 +450,9 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     })
     signal.throwIfAborted()
     await saveActive(null)
-    toast.success(t('角色图已完成并保存'))
+    toast.success(t(isCompatibleImageProvider(result.providerUsed) && imageUrl.startsWith('https://')
+      ? '图片已生成，历史记录保存为原始链接'
+      : '角色图已完成并保存'))
   }
   const resumeGeneration = async () => {
     const record = activeTaskRef.current
@@ -505,8 +514,17 @@ export function StudioProvider({ children }: { children: ReactNode }) {
     if (!idbHydrated || isGeneratingRef.current) return
     if (activeTaskRef.current) { toast.error(t('存在待确认任务，请先恢复或明确放弃记录')); return }
     const configSnapshot = apiConfig
-    const recipeSnapshot = apiConfig.activeProvider === 'pixai' ? { ...recipe, workflowImages: {}, workflowImagesIdentity: undefined } : recipe
-    const finalPrompt = overridePrompt ?? customPrompt ?? buildRecipePrompt(recipeSnapshot, configSnapshot.stylePreset, configSnapshot.activeProvider === 'comfyui' && recipeSnapshot.workflowImagesIdentity === workflowIdentity(configSnapshot.comfyuiParams.workflowJson) ? Object.values(recipeSnapshot.workflowImages || {}) : [])
+    const provider = configSnapshot.activeProvider
+    const recipeSnapshot: RecipeState = provider === 'cheapImage'
+      ? { portrait: null, costume: null, pose: null }
+      : provider === 'pixai' ? { ...recipe, workflowImages: {}, workflowImagesIdentity: undefined } : recipe
+    const workflowImages = provider === 'comfyui' && recipeSnapshot.workflowImagesIdentity === workflowIdentity(configSnapshot.comfyuiParams.workflowJson)
+      ? Object.values(recipeSnapshot.workflowImages || {}) : []
+    const finalPrompt = overridePrompt ?? customPrompt ?? buildRecipePrompt(recipeSnapshot, configSnapshot.stylePreset, workflowImages, isCompatibleImageProvider(provider))
+    if (isCompatibleImageProvider(provider) && !finalPrompt.trim()) {
+      toast.error(t('请输入生图提示词'))
+      return
+    }
     let record: ActiveTask = { provider: configSnapshot.activeProvider, baseUrl: configSnapshot.providers[configSnapshot.activeProvider].baseUrl, prompt: finalPrompt, summary: [recipeSnapshot.portrait?.发型名称, recipeSnapshot.costume?.服装名称, recipeSnapshot.pose?.姿势名称].filter(Boolean).join(' + ') || '自定义合成' }
     isGeneratingRef.current = true
     setIsGenerating(true)

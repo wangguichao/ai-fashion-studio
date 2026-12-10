@@ -1,5 +1,5 @@
 import { generateWithPixAi, PIXAI_MODELS, type PixAiTaskHandle, type PreparedPixAiGeneration } from './pixai'
-import type { ApiConfig, ExtraReferenceImage, ImageProviderId, RecipeState } from '@/types/gallery'
+import type { ApiConfig, CompatibleImageProvider, ExtraReferenceImage, ImageProviderId, RecipeState } from '@/types/gallery'
 import { getGptInputFidelity } from '@/lib/gptImageCapabilities'
 import { applyWorkflowOverrides, getWorkflowImages, validateReferenceCombinations, workflowIdentity, type ComfyObjectInfo } from '@/lib/comfyWorkflowParameters'
 import { poseImagePath, referenceImageUrl } from '@/lib/recipeImages'
@@ -14,6 +14,12 @@ export interface PreparedComfyGeneration {
   workflow: Record<string, unknown>
 }
 
+export const PROVIDER_ORDER: ImageProviderId[] = ['gemini', 'gpt', 'hkImage', 'cheapImage', 'qwen', 'doubao', 'pixai', 'comfyui']
+
+export function isCompatibleImageProvider(provider: ImageProviderId): provider is CompatibleImageProvider {
+  return provider === 'hkImage' || provider === 'cheapImage'
+}
+
 export const PROVIDER_META: Record<
   ImageProviderId,
   {
@@ -21,7 +27,7 @@ export const PROVIDER_META: Record<
     name: string
     shortName: string
     defaultBaseUrl: string
-    docUrl: string
+    docUrl?: string
     models: ProviderModelOption[]
   }
 > = {
@@ -56,6 +62,20 @@ export const PROVIDER_META: Record<
       { value: 'gpt-image-1', label: 'gpt-image-1' },
       { value: 'custom', label: '自定义模型 ID' },
     ],
+  },
+  hkImage: {
+    id: 'hkImage',
+    name: 'HK image',
+    shortName: 'HK image',
+    defaultBaseUrl: 'https://api.openai-hk.com/v1',
+    models: [{ value: 'gpt-image-2', label: 'gpt-image-2' }],
+  },
+  cheapImage: {
+    id: 'cheapImage',
+    name: 'Cheap image',
+    shortName: 'Cheap image',
+    defaultBaseUrl: 'https://router.yy2img.ai/v1',
+    models: [{ value: 'gpt-image-2', label: 'gpt-image-2' }],
   },
   qwen: {
     id: 'qwen',
@@ -166,7 +186,7 @@ export const STYLE_PRESETS: Record<string, { label: string; prompt: string }> = 
 // 用自然语言逐项描述（人物 / 服装 / 姿势），实测比堆砌要点更能让多图编辑模型还原服装、避免照搬人体模型线条
 const PHOTO_STYLES = new Set(['catalog', 'realistic', 'fashion', 'film'])
 
-export function buildRecipePrompt(recipe: RecipeState, stylePreset = 'realistic', workflowImages: ExtraReferenceImage[] = []): string {
+export function buildRecipePrompt(recipe: RecipeState, stylePreset = 'realistic', workflowImages: ExtraReferenceImage[] = [], allowEmpty = false): string {
   const styleInfo = STYLE_PRESETS[stylePreset] ?? STYLE_PRESETS.realistic
   const isPhoto = PHOTO_STYLES.has(stylePreset)
   const faceless = !recipe.portrait && !workflowImages.some((image) => image.role === 'character_sheet') && Boolean(recipe.costume && recipe.pose)
@@ -229,7 +249,7 @@ export function buildRecipePrompt(recipe: RecipeState, stylePreset = 'realistic'
   }
 
   if (clauses.length === 0) {
-    return '请先选择人像/服装/姿势或上传附加参考图。'
+    return allowEmpty ? '' : '请先选择人像/服装/姿势或上传附加参考图。'
   }
 
   const lines = [
@@ -424,6 +444,7 @@ async function smartFetch(
     method: init.method || 'POST',
     headers,
     body: init.body,
+    signal: init.signal,
   })
 }
 
@@ -1550,6 +1571,61 @@ async function generateWithComfyUi(params: {
   } finally { socket.close() }
 }
 
+async function generateCompatibleImage(
+  provider: CompatibleImageProvider,
+  config: ApiConfig,
+  apiKey: string,
+  prompt: string,
+  sources: string[],
+  signal?: AbortSignal,
+): Promise<GenerationResult> {
+  const text = prompt.trim()
+  if (!text) throw new Error('请输入生图提示词')
+  const meta = PROVIDER_META[provider]
+  const model = meta.models[0].value
+  const size = config.compatibleImageParams[provider].size
+  const headers = new Headers({ Authorization: `Bearer ${apiKey}` })
+  const edit = provider === 'hkImage' && sources.length > 0
+  let body: FormData | string
+
+  if (edit) {
+    const form = new FormData()
+    form.set('model', model)
+    form.set('prompt', text)
+    form.set('n', '1')
+    form.set('size', size)
+    form.set('quality', config.compatibleImageParams.hkImage.quality)
+    const refs = await Promise.all(sources.map(srcToPngDataUrl))
+    refs.forEach((dataUrl, index) => {
+      const blob = dataUrlToBlob(dataUrl)
+      const suffix = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png'
+      form.append(refs.length === 1 ? 'image' : 'image[]', blob, `ref_${index + 1}.${suffix}`)
+    })
+    body = form
+  } else {
+    headers.set('Content-Type', 'application/json')
+    const options = provider === 'hkImage'
+      ? { quality: config.compatibleImageParams.hkImage.quality }
+      : { response_format: 'url' }
+    body = JSON.stringify({ model, prompt: text, n: 1, size, ...options })
+  }
+
+  const endpoint = edit ? '/images/edits' : '/images/generations'
+  const response = await smartFetch(`${meta.defaultBaseUrl}${endpoint}`, {
+    method: 'POST', headers, body, signal, redirect: 'error',
+  }, config.useProxy)
+  const json = await response.json().catch(() => null)
+  if (!response.ok || json?.error) {
+    const reason = json?.error?.message || json?.message || `HTTP ${response.status}`
+    throw new Error(`[${meta.name}] ${reason}`)
+  }
+  const imageUrl = extractUniversalImage(json)
+  if (!imageUrl || !/^(?:https:\/\/|data:image\/png;base64,)/i.test(imageUrl)) {
+    throw new Error(`[${meta.name}] 接口没有返回可用图片`)
+  }
+  return { imageUrl, modelUsed: model, providerUsed: provider }
+}
+
 export async function generateCharacterImage(params: {
   recipe: RecipeState
   prompt: string
@@ -1578,6 +1654,8 @@ export async function generateCharacterImage(params: {
     ...(provider === 'comfyui' && recipe.workflowImagesIdentity === workflowIdentity(config.comfyuiParams.workflowJson)
       ? Object.values(recipe.workflowImages || {}).map((image) => image.url) : []),
   ].filter(Boolean) as string[]
+
+  if (isCompatibleImageProvider(provider)) return generateCompatibleImage(provider, config, apiKey, prompt, rawSources, params.signal)
 
   if (!rawSources.length) {
     throw new Error('请先选择或上传至少 1 张参考图')

@@ -54,7 +54,9 @@ import {
   fileToDataUrl,
   fetchComfyObjectInfo,
   parseComfyWorkflowNodes,
+  isCompatibleImageProvider,
   PROVIDER_META,
+  PROVIDER_ORDER,
   stitchRecipeCanvas,
   STYLE_PRESETS,
 } from '@/services/aiGenerator'
@@ -70,6 +72,8 @@ import type {
   GenerationHistoryItem,
   GptParams,
   ImagePassMode,
+  CompatibleImageQuality,
+  CompatibleImageSize,
   ImageProviderId,
   QwenParams,
   PixAiParams,
@@ -81,7 +85,6 @@ export const Route = createFileRoute('/studio')({
   component: StudioPage,
 })
 
-const PROVIDER_LIST: ImageProviderId[] = ['gemini', 'gpt', 'qwen', 'doubao', 'pixai', 'comfyui']
 
 function StudioPage() {
   const {
@@ -132,6 +135,8 @@ function StudioPage() {
   const referenceErrorsRef = useRef<HTMLDivElement | null>(null)
 
   const activeProvider = apiConfig.activeProvider
+  const cheapTextOnly = activeProvider === 'cheapImage'
+  const compatibleImage = isCompatibleImageProvider(activeProvider)
   const providerMeta = PROVIDER_META[activeProvider]
   const providerCfg = apiConfig.providers[activeProvider]
   const gptCfg = apiConfig.providers.gpt
@@ -139,7 +144,12 @@ function StudioPage() {
   const supportsInputFidelity = Boolean(getGptInputFidelity(gptModel, 'high') || getGptInputFidelity(gptModel, 'low'))
 
   const activeWorkflowImages = activeProvider === 'comfyui' && recipe.workflowImagesIdentity === workflowIdentity(apiConfig.comfyuiParams.workflowJson) ? Object.values(recipe.workflowImages || {}) : []
-  const defaultPrompt = buildRecipePrompt(activeProvider === 'pixai' ? { ...recipe, extraImages: [] } : recipe, apiConfig.stylePreset, activeWorkflowImages)
+  const defaultPrompt = cheapTextOnly ? '' : buildRecipePrompt(
+    activeProvider === 'pixai' ? { ...recipe, extraImages: [] } : recipe,
+    apiConfig.stylePreset,
+    activeWorkflowImages,
+    compatibleImage,
+  )
   const prompt = customPrompt ?? defaultPrompt
   const [recoveryTaskId, setRecoveryTaskId] = useState('')
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -318,6 +328,7 @@ function StudioPage() {
 
   // 支持在合成台直接 Cmd+V / Ctrl+V 粘贴剪贴板图片作为附加参考图
   useEffect(() => {
+    if (cheapTextOnly) return
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
@@ -442,14 +453,16 @@ function StudioPage() {
         <div
           className="flex min-w-0 flex-col gap-4 lg:col-span-7"
           onDragOver={(e) => {
+            if (cheapTextOnly) return
             e.preventDefault()
             setIsDragging(true)
           }}
           onDragLeave={() => setIsDragging(false)}
-          onDrop={handleDropFiles}
+          onDrop={cheapTextOnly ? undefined : handleDropFiles}
         >
-          {/* 1. 参考图组合 */}
-          <Section
+          {cheapTextOnly ? (
+            <p className="rounded-xl border bg-card p-3 text-sm text-muted-foreground">{t('Cheap image 仅使用提示词文生图。已选参考图会保留在配方中。')}</p>
+          ) : <Section
             title={t('1. 参考图组合')}
             className="@lg/section:grid-cols-1"
             actions={
@@ -781,12 +794,12 @@ function StudioPage() {
               )}
               </>}
             </div>
-          </Section>
+          </Section>}
 
           {/* 2. 协议、模型与可折叠高级参数 */}
           <Section
             title={t('2. 模型与参数')}
-            actions={
+            actions={!compatibleImage && (
               <Button variant="ghost" size="sm" onClick={() => setShowAdvanced((v) => !v)}>
                 <SlidersHorizontalIcon className="size-3.5" />
                 {t('高级参数')}
@@ -796,7 +809,7 @@ function StudioPage() {
                   <ChevronDownIcon className="size-3.5" />
                 )}
               </Button>
-            }
+            )}
           >
             <Field label={t('接口协议')}>
               <Select
@@ -807,7 +820,7 @@ function StudioPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {PROVIDER_LIST.map((pid) => (
+                  {PROVIDER_ORDER.map((pid) => (
                     <SelectItem key={pid} value={pid}>
                       {t(PROVIDER_META[pid].name)}
                     </SelectItem>
@@ -964,6 +977,44 @@ function StudioPage() {
               </>
             )}
 
+            {compatibleImage && (
+              <Field label={t('输出尺寸 (size)')}>
+                <Select
+                  value={apiConfig.compatibleImageParams[activeProvider].size}
+                  onValueChange={(value) => updateApiConfig({
+                    compatibleImageParams: {
+                      ...apiConfig.compatibleImageParams,
+                      [activeProvider]: { ...apiConfig.compatibleImageParams[activeProvider], size: value as CompatibleImageSize },
+                    },
+                  })}
+                >
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {['1024x1024', '1024x1536', '1536x1024'].map((size) => <SelectItem key={size} value={size}>{size}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+
+            {activeProvider === 'hkImage' && (
+              <Field label={t('渲染质量 (quality)')} hint={t('HK image 支持文生图。添加参考图后会自动切换到图像编辑。')}>
+                <Select
+                  value={apiConfig.compatibleImageParams.hkImage.quality}
+                  onValueChange={(value) => updateApiConfig({
+                    compatibleImageParams: {
+                      ...apiConfig.compatibleImageParams,
+                      hkImage: { ...apiConfig.compatibleImageParams.hkImage, quality: value as CompatibleImageQuality },
+                    },
+                  })}
+                >
+                  <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {['low', 'medium', 'high'].map((quality) => <SelectItem key={quality} value={quality}>{quality}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+
             {activeProvider === 'pixai' && <>
               <Field label={t('输出比例')}>
                 <Select value={apiConfig.pixaiParams.aspectRatio} onValueChange={(value) => updatePixAiParams({ aspectRatio: value as PixAiParams['aspectRatio'] })}>
@@ -989,7 +1040,7 @@ function StudioPage() {
               </>}
             </>}
 
-            <Field label={t('画风预设')}>
+            {!cheapTextOnly && <Field label={t('画风预设')}>
               <Select
                 value={apiConfig.stylePreset}
                 onValueChange={(v) => updateApiConfig({ stylePreset: v })}
@@ -1005,7 +1056,7 @@ function StudioPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </Field>
+            </Field>}
 
             {activeProvider === 'comfyui' && (
               <>
@@ -1411,7 +1462,7 @@ function StudioPage() {
                   </>
                 )}
 
-                {activeProvider !== 'comfyui' && activeProvider !== 'pixai' && (
+                {activeProvider !== 'comfyui' && activeProvider !== 'pixai' && !compatibleImage && (
                   <>
                     <Field label={t('图片传参方式')}>
                       <Select
@@ -1471,6 +1522,7 @@ function StudioPage() {
           >
             <Textarea
               value={prompt}
+              placeholder={compatibleImage ? t('请输入生图提示词') : undefined}
               onChange={(e) => setCustomPrompt(e.target.value)}
               rows={5}
               className="bg-background font-mono text-xs leading-relaxed"
@@ -1504,7 +1556,7 @@ function StudioPage() {
             actions={
               previewUrl && !isGenerating ? (
                 <Button variant="outline" size="sm" asChild>
-                  <a href={previewUrl} download="image.png">
+                  <a href={previewUrl} download="image.png" target={previewUrl.startsWith('https://') ? '_blank' : undefined} rel="noopener noreferrer">
                     <DownloadIcon className="size-3.5" />
                     {t('下载图片')}
                   </a>

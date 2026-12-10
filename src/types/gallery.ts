@@ -84,7 +84,11 @@ export interface RecipeState {
   extraImages?: ExtraReferenceImage[]
 }
 
-export type ImageProviderId = 'gemini' | 'gpt' | 'qwen' | 'doubao' | 'comfyui' | 'pixai'
+export type CompatibleImageProvider = 'hkImage' | 'cheapImage'
+export type CompatibleImageSize = '1024x1024' | '1024x1536' | '1536x1024'
+export type CompatibleImageQuality = 'low' | 'medium' | 'high'
+
+export type ImageProviderId = 'gemini' | 'gpt' | 'qwen' | 'doubao' | 'comfyui' | 'pixai' | CompatibleImageProvider
 
 export interface ProviderEndpointConfig {
   baseUrl: string
@@ -164,6 +168,10 @@ export interface ApiConfig {
   stylePreset: string
   sendStitchedSheet: boolean
   providers: Record<ImageProviderId, ProviderEndpointConfig>
+  compatibleImageParams: {
+    hkImage: { size: CompatibleImageSize; quality: CompatibleImageQuality }
+    cheapImage: { size: CompatibleImageSize }
+  }
   gptParams: GptParams
   geminiParams: GeminiParams
   qwenParams: QwenParams
